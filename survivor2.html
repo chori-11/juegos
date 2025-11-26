@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Survivor Web 2.0 - Armado hasta los dientes</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #111; font-family: 'Segoe UI', sans-serif; color: white; user-select: none; }
+        canvas { display: block; }
+        
+        /* UI Overlay */
+        #ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; }
+        
+        /* HUD */
+        .hud-top { display: flex; justify-content: space-between; padding: 20px; font-weight: bold; text-shadow: 2px 2px 0 #000; font-size: 18px; background: linear-gradient(to bottom, rgba(0,0,0,0.5), transparent); }
+        .bar-container { width: 250px; height: 18px; background: #333; border: 2px solid #fff; border-radius: 10px; overflow: hidden; position: relative; vertical-align: middle; display: inline-block; margin-left: 10px; }
+        .bar-fill { height: 100%; width: 100%; transition: width 0.2s ease-out; }
+        #hp-bar { background: #e74c3c; }
+        #xp-bar { background: #3498db; }
+        .stat-box { background: rgba(0,0,0,0.6); padding: 5px 10px; border-radius: 5px; font-size: 14px; margin-top: 5px;}
+
+        /* Level Up Menu */
+        #level-up-screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: none; pointer-events: auto; flex-direction: column; align-items: center; justify-content: center; z-index: 10; }
+        #upgrades-container { display: flex; gap: 15px; flex-wrap: wrap; justify-content: center; }
+        .card { background: #2c3e50; border: 3px solid #f1c40f; padding: 15px; width: 220px; cursor: pointer; text-align: center; border-radius: 12px; transition: all 0.2s; box-shadow: 0 5px 15px rgba(0,0,0,0.5); position: relative; overflow: hidden; }
+        .card:hover { transform: translateY(-5px) scale(1.03); background: #3b536b; border-color: #fff; }
+        .card h3 { color: #f1c40f; margin: 0 0 10px 0; font-size: 20px; text-transform: uppercase; }
+        .card p { font-size: 14px; line-height: 1.4; }
+        .card-type { position: absolute; top: 0; left: 0; width: 100%; padding: 2px; font-size: 10px; text-transform: uppercase; font-weight: bold; color: #111; }
+        .type-weapon { background: #e67e22; } .type-stat { background: #3498db; } .type-passive { background: #2ecc71; }
+        
+        /* Start/Game Over */
+        #start-screen, #game-over-screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(17, 17, 17, 0.95); display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: auto; z-index: 20; }
+        button { padding: 15px 40px; font-size: 24px; background: #f1c40f; color: #111; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; margin-top: 30px; transition: background 0.2s; box-shadow: 0 5px 0 #c29d0b; }
+        button:hover { background: #ffe680; box-shadow: 0 5px 0 #e6b800; }
+        button:active { transform: translateY(5px); box-shadow: none; }
+        
+        /* Notifications */
+        #notification { position: absolute; top: 25%; width: 100%; text-align: center; font-size: 50px; font-weight: 900; color: #e74c3c; text-shadow: 3px 3px 0 #000, -3px -3px 0 #000; opacity: 0; transition: opacity 0.5s; pointer-events: none;letter-spacing: 2px; }
+    </style>
+</head>
+<body>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="ui-layer">
+        <div class="hud-top">
+            <div>
+                HP: <div class="bar-container"><div id="hp-bar" class="bar-fill"></div></div>
+                <div class="stat-box" id="regen-stat" style="display:none">Regen: ON</div>
+            </div>
+            <div style="text-align: center">
+                <div id="stage-text" style="color: #f1c40f; font-size: 28px; margin-bottom: 5px;">ETAPA 1: EL BOSQUE</div>
+                <div id="score-text">Bajas: 0</div>
+            </div>
+            <div style="text-align: right;">
+                Nivel <span id="lvl-text" style="color: #f1c40f; font-size: 24px;">1</span>
+                <div class="bar-container"><div id="xp-bar" class="bar-fill" style="width: 0%"></div></div>
+                <div class="stat-box" id="weapon-stat">Arma: Pistola</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="level-up-screen">
+        <h1 style="color: #f1c40f; text-shadow: 3px 3px 0 #000; font-size: 40px; margin-bottom: 10px;">¡SUBIDA DE NIVEL!</h1>
+        <p style="margin-bottom: 30px; font-size: 18px;">Elige tu recompensa:</p>
+        <div id="upgrades-container"></div>
+    </div>
+
+    <div id="start-screen">
+        <h1 style="font-size: 70px; color: #e74c3c; text-shadow: 4px 4px 0 #000; margin-bottom: 10px;">SURVIVOR 2.0</h1>
+        <h2 style="color: #f1c40f;">Edición "Armado hasta los Dientes"</h2>
+        <p style="margin-top: 30px; font-size: 20px;">WASD / FLECHAS para moverte. Disparo Automático.</p>
+        <p style="color: #3498db; font-weight: bold;">Objetivo: Sobrevive hasta el Nivel 10 para entrar al Infierno.</p>
+        <button onclick="startGame()">COMENZAR MATAZÓN</button>
+    </div>
+
+    <div id="game-over-screen" style="display: none;">
+        <h1 style="color: #c0392b; font-size: 60px;">HAS SIDO DEVORADO</h1>
+        <h2 id="final-score" style="margin-top: 20px;">Bajas totales: 0</h2>
+        <p id="final-stage" style="color: #f1c40f;"></p>
+        <button onclick="startGame()">REINTENTAR</button>
+    </div>
+
+    <div id="notification"></div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+    window.addEventListener('resize', resize); resize();
+
+    // --- Configuración Global ---
+    let gameState = 'START';
+    let frame = 0;
+    let score = 0;
+    let stage = 1;
+    const STAGE_2_LEVEL_REQ = 10; // Nivel necesario para la etapa 2
+
+    const keys = {};
+    window.addEventListener('keydown', e => keys[e.key] = true);
+    window.addEventListener('keyup', e => keys[e.key] = false);
+
+    let player;
+    let enemies = [];
+    let bullets = [];
+    let gems = [];
+    let secondaryWeapons = [];
+
+    // --- Clases ---
+
+    class Player {
+        constructor() {
+            this.x = canvas.width / 2; this.y = canvas.height / 2;
+            this.size = 20; this.color = '#3498db'; this.speed = 3.5;
+            this.maxHp = 100; this.hp = this.maxHp;
+            this.level = 1; this.xp = 0; this.xpToNext = 15;
+            
+            // Stats de Combate
+            this.damage = 12;
+            this.fireRate = 35; 
+            this.bulletSpeed = 8;
+            
+            // Nuevas Habilidades/Armas
+            this.weaponType = 'pistol'; // 'pistol' o 'shotgun'
+            this.piercingCount = 0; // Cuantos enemigos atraviesa la bala
+            this.regenRate = 0; // HP por segundo
+            this.hasOrb = false;
+
+            this.lastShot = 0;
+            this.regenTimer = 0;
+        }
+
+        update() {
+            // Movimiento
+            let dx = 0; let dy = 0;
+            if (keys['w'] || keys['ArrowUp']) dy = -1;
+            if (keys['s'] || keys['ArrowDown']) dy = 1;
+            if (keys['a'] || keys['ArrowLeft']) dx = -1;
+            if (keys['d'] || keys['ArrowRight']) dx = 1;
+            if (dx !== 0 || dy !== 0) {
+                const length = Math.sqrt(dx*dx + dy*dy);
+                this.x += (dx / length) * this.speed;
+                this.y += (dy / length) * this.speed;
+            }
+            this.x = Math.max(this.size, Math.min(canvas.width - this.size, this.x));
+            this.y = Math.max(this.size, Math.min(canvas.height - this.size, this.y));
+
+            // Disparo
+            if (frame - this.lastShot > this.fireRate) {
+                const target = this.getClosestEnemy();
+                if (target) {
+                    this.shoot(target);
+                    this.lastShot = frame;
+                }
+            }
+
+            // Regeneración Pasiva
+            if (this.regenRate > 0) {
+                this.regenTimer++;
+                if (this.regenTimer >= 60) { // Cada segundo (aprox 60 frames)
+                    this.hp = Math.min(this.maxHp, this.hp + this.regenRate);
+                    this.regenTimer = 0;
+                    updateHud();
+                }
+            }
+        }
+
+        getClosestEnemy() {
+            let closest = null; let minDist = Infinity;
+            enemies.forEach(e => {
+                const d = Math.hypot(e.x - this.x, e.y - this.y);
+                if (d < minDist) { minDist = d; closest = e; }
+            });
+            return closest;
+        }
+
+        shoot(target) {
+            const angle = Math.atan2(target.y - this.y, target.x - this.x);
+            const pierce = 1 + this.piercingCount;
+
+            if (this.weaponType === 'pistol') {
+                 bullets.push(new Bullet(this.x, this.y, Math.cos(angle), Math.sin(angle), pierce));
+            } else if (this.weaponType === 'shotgun') {
+                // Dispara 3 balas en abanico (+- 15 grados)
+                const spread = 0.25; // radianes
+                for(let i = -1; i <= 1; i++) {
+                     let finalAngle = angle + (i * spread);
+                     bullets.push(new Bullet(this.x, this.y, Math.cos(finalAngle), Math.sin(finalAngle), pierce, true));
+                }
+            }
+        }
+
+        gainXp(amount) {
+            this.xp += amount;
+            if (this.xp >= this.xpToNext) {
+                this.xp -= this.xpToNext;
+                this.level++;
+                this.xpToNext = Math.floor(this.xpToNext * 1.4);
+                triggerLevelUp();
+            }
+            updateHud();
+        }
+        
+        activateOrb() {
+            if (!this.hasOrb) {
+                this.hasOrb = true;
+                secondaryWeapons.push(new OrbWeapon());
+            }
+        }
+
+        draw() {
+            ctx.fillStyle = this.color;
+            ctx.shadowBlur = 15; ctx.shadowColor = this.color;
+            ctx.fillRect(this.x - this.size/2, this.y - this.size/2, this.size, this.size);
+            ctx.shadowBlur = 0;
+        }
+    }
+
+    class Bullet {
+        constructor(x, y, dx, dy, pierceCount, isShotgun = false) {
+            this.x = x; this.y = y; this.dx = dx; this.dy = dy;
+            this.life = 100; 
+            this.pierce = pierceCount;
+            this.size = isShotgun ? 4 : 6;
+            this.color = isShotgun ? '#e67e22' : '#f1c40f';
+            this.speedMod = isShotgun ? 0.9 : 1; // Escopeta un poco más lenta
+            this.damageMod = isShotgun ? 0.7 : 1; // Escopeta menos daño por perdigón
+        }
+        update() {
+            this.x += this.dx * player.bulletSpeed * this.speedMod;
+            this.y += this.dy * player.bulletSpeed * this.speedMod;
+            this.life--;
+        }
+        draw() {
+            ctx.fillStyle = this.color;
+            ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2); ctx.fill();
+        }
+    }
+
+    // Nueva Secundaria: Orbe que gira
+    class OrbWeapon {
+        constructor() {
+            this.angle = 0;
+            this.distance = 70;
+            this.size = 10;
+            this.damage = 5;
+            this.speed = 0.05; // Velocidad de rotación
+        }
+        update() {
+            this.angle += this.speed;
+            this.x = player.x + Math.cos(this.angle) * this.distance;
+            this.y = player.y + Math.sin(this.angle) * this.distance;
+
+            // Colisión del orbe
+            enemies.forEach(e => {
+                if(e.immuneTimer > 0) return; // Evitar daño cada frame
+                const dist = Math.hypot(this.x - e.x, this.y - e.y);
+                if(dist < this.size + e.size) {
+                    damageEnemy(e, this.damage);
+                    e.immuneTimer = 10; // Breve inmunidad al orbe
+                }
+            });
+        }
+        draw() {
+            ctx.fillStyle = '#2ecc71';
+            ctx.shadowBlur = 10; ctx.shadowColor = '#2ecc71';
+            ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI*2); ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+    }
+
+    class Enemy {
+        constructor() {
+            const side = Math.floor(Math.random() * 4);
+            if (side === 0) { this.x = -20; this.y = Math.random() * canvas.height; } // Izq
+            else if (side === 1) { this.x = canvas.width + 20; this.y = Math.random() * canvas.height; } // Der
+            else if (side === 2) { this.x = Math.random() * canvas.width; this.y = -20; } // Arriba
+            else { this.x = Math.random() * canvas.width; this.y = canvas.height + 20; } // Abajo
+
+            this.immuneTimer = 0; // Para no recibir daño instantáneo de cosas que atraviesan
+
+            // Dificultad progresiva
+            const difficultyScaler = 1 + (score / 300) + ((player.level-1) * 0.1);
+
+            if (stage === 1) {
+                this.size = 15 + Math.random() * 5;
+                this.speed = (1 + Math.random() * 1.2) * (difficultyScaler * 0.8);
+                this.hp = (25 + (score * 0.8)) * difficultyScaler;
+                this.color = Math.random() > 0.8 ? '#27ae60' : '#2ecc71'; // Variación de verdes
+                this.damage = 5;
+            } else {
+                // Etapa 2: Infierno
+                this.size = 18 + Math.random() * 8;
+                this.speed = (2.5 + Math.random() * 1.5) * (difficultyScaler * 0.9);
+                this.hp = (80 + (score * 1.5)) * difficultyScaler;
+                this.color = Math.random() > 0.7 ? '#922b21' : '#c0392b'; // Variación rojos
+                this.damage = 12;
+            }
+        }
+
+        update() {
+            if(this.immuneTimer > 0) this.immuneTimer--;
+            const angle = Math.atan2(player.y - this.y, player.x - this.x);
+            this.x += Math.cos(angle) * this.speed;
+            this.y += Math.sin(angle) * this.speed;
+
+            const dist = Math.hypot(player.x - this.x, player.y - this.y);
+            if (dist < this.size + player.size/2) {
+                player.hp -= this.damage / 20; // Daño por frame suavizado
+                if (player.hp <= 0) endGame();
+                updateHud();
+            }
+        }
+
+        draw() {
+            ctx.fillStyle = this.immuneTimer > 0 ? '#fff' : this.color; // Flash blanco al ser golpeado
+            ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI*2); ctx.fill();
+        }
+    }
+
+    class Gem {
+        constructor(x, y, value) {
+            this.x = x; this.y = y; this.size = 6; this.value = value;
+            this.magnetized = false;
+        }
+        update() {
+            const dist = Math.hypot(player.x - this.x, player.y - this.y);
+            if (dist < 120) this.magnetized = true; // Rango de imán aumentado
+            
+            if (this.magnetized) {
+                this.x += (player.x - this.x) * 0.15;
+                this.y += (player.y - this.y) * 0.15;
+            }
+            if (dist < player.size) {
+                player.gainXp(this.value);
+                return true;
+            }
+            return false;
+        }
+        draw() {
+            ctx.fillStyle = '#9b59b6';
+            ctx.beginPath();
+            ctx.moveTo(this.x, this.y - this.size); ctx.lineTo(this.x + this.size, this.y);
+            ctx.lineTo(this.x, this.y + this.size); ctx.lineTo(this.x - this.size, this.y);
+            ctx.fill();
+        }
+    }
+
+    // --- Funciones del Juego ---
+
+    function startGame() {
+        document.getElementById('start-screen').style.display = 'none';
+        document.getElementById('game-over-screen').style.display = 'none';
+        player = new Player();
+        enemies = []; bullets = []; gems = []; secondaryWeapons = [];
+        score = 0; frame = 0; stage = 1;
+        document.getElementById('stage-text').innerText = "ETAPA 1: EL BOSQUE";
+        document.getElementById('stage-text').style.color = "#f1c40f";
+        document.body.style.background = "#203a25";
+        document.getElementById('regen-stat').style.display = 'none';
+        
+        gameState = 'PLAYING';
+        updateHud();
+        loop();
+    }
+
+    function spawnEnemies() {
+        // Tasa de spawn basada en la etapa y el número de enemigos actuales
+        let maxEnemies = stage === 1 ? 30 + player.level * 2 : 60 + player.level * 3;
+        let spawnRate = stage === 1 ? 40 : 20; 
+        spawnRate = Math.max(10, spawnRate - player.level); // Spawnean más rápido en niveles altos
+
+        if (frame % spawnRate === 0 && enemies.length < maxEnemies) {
+            enemies.push(new Enemy());
+        }
+    }
+
+    function checkStageProgression() {
+        if (stage === 1 && player.level >= STAGE_2_LEVEL_REQ) {
+            stage = 2;
+            showNotification("¡ETAPA 2: EL INFIERNO!");
+            document.body.style.transition = "background 3s";
+            document.body.style.background = "#2c0b0e";
+            document.getElementById('stage-text').innerText = "ETAPA 2: EL INFIERNO";
+            document.getElementById('stage-text').style.color = "#e74c3c";
+            // Limpiar enemigos viejos para dar paso a los nuevos
+             enemies.forEach(e => gems.push(new Gem(e.x, e.y, 5)));
+             enemies = [];
+        }
+    }
+
+    function showNotification(text) {
+        const notif = document.getElementById('notification');
+        notif.innerText = text; notif.style.opacity = 1;
+        setTimeout(() => notif.style.opacity = 0, 4000);
+    }
+
+    function damageEnemy(enemy, dmg) {
+        enemy.hp -= dmg;
+        if (enemy.hp <= 0) {
+             score++;
+             // Gemas valen más en etapa 2
+             const gemValue = stage === 1 ? 5 + Math.floor(score/50) : 15 + Math.floor(score/40);
+             gems.push(new Gem(enemy.x, enemy.y, gemValue));
+             return true; // Murió
+        }
+        return false; // Vivo
+    }
+
+    function triggerLevelUp() {
+        gameState = 'LEVEL_UP';
+        const container = document.getElementById('upgrades-container');
+        container.innerHTML = '';
+        document.getElementById('level-up-screen').style.display = 'flex';
+
+        // Lista de Mejoras con Tipos
+        let possibleUpgrades = [
+            { type: 'stat', name: "Munición Letal", desc: "+20% Daño", action: () => player.damage *= 1.2 },
+            { type: 'stat', name: "Gatillo Rápido", desc: "+Disparo Rápido", action: () => player.fireRate = Math.max(10, player.fireRate * 0.85) },
+            { type: 'stat', name: "Botas Ligeras", desc: "+Velocidad Movimiento", action: () => player.speed += 0.8 },
+            { type: 'stat', name: "Botiquín", desc: "Curar 50% HP y +20 HP Max", action: () => { player.maxHp += 20; player.hp = Math.min(player.maxHp, player.hp + (player.maxHp/2)); } },
+            
+            // Nuevas mecánicas
+            { type: 'weapon', name: "Balas Perforantes", desc: "Los proyectiles atraviesan +1 enemigo adicional.", action: () => player.piercingCount++ },
+            { type: 'passive', name: "Factor Regenerativo", desc: "+2 HP regen por segundo.", action: () => { player.regenRate += 2; document.getElementById('regen-stat').style.display = 'inline-block'; } },
+        ];
+
+        // Agregar armas únicas solo si no las tienen
+        if (player.weaponType !== 'shotgun') {
+             possibleUpgrades.push({ type: 'weapon', name: "ESCOPETA", desc: "Cambia arma: Dispara 3 perdigones en abanico.", action: () => player.weaponType = 'shotgun' });
+        }
+        if (!player.hasOrb) {
+            possibleUpgrades.push({ type: 'weapon', name: "Orbe Protector", desc: "Secundaria: Una esfera de energía gira a tu alrededor.", action: () => player.activateOrb() });
+        }
+
+        // Barajar y elegir 3
+        const choices = possibleUpgrades.sort(() => 0.5 - Math.random()).slice(0, 3);
+
+        choices.forEach(u => {
+            const card = document.createElement('div');
+            card.className = 'card';
+            card.innerHTML = `<div class="card-type type-${u.type}">${u.type === 'stat' ? 'Mejora' : u.type === 'weapon' ? 'Arma/Habilidad' : 'Pasiva'}</div>
+                              <h3>${u.name}</h3><p>${u.desc}</p>`;
+            card.onclick = () => {
+                u.action();
+                document.getElementById('level-up-screen').style.display = 'none';
+                gameState = 'PLAYING';
+                checkStageProgression();
+                loop();
+            };
+            container.appendChild(card);
+        });
+    }
+
+    function endGame() {
+        gameState = 'GAME_OVER';
+        document.getElementById('game-over-screen').style.display = 'flex';
+        document.getElementById('final-score').innerText = `Bajas totales: ${score}`;
+        document.getElementById('final-stage').innerText = stage === 1 ? "Caíste en el Bosque..." : "¡Llegaste al Infierno pero fuiste superado!";
+    }
+
+    function updateHud() {
+        document.getElementById('hp-bar').style.width = (player.hp / player.maxHp * 100) + '%';
+        document.getElementById('xp-bar').style.width = (player.xp / player.xpToNext * 100) + '%';
+        document.getElementById('lvl-text').innerText = player.level;
+        document.getElementById('score-text').innerText = 'Bajas: ' + score;
+        document.getElementById('weapon-stat').innerText = 'Arma: ' + (player.weaponType === 'pistol' ? 'Pistola' : 'Escopeta') + (player.piercingCount > 0 ? ' (Perf.)' : '');
+    }
+
+    // --- Loop Principal ---
+    function loop() {
+        if (gameState !== 'PLAYING') return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        player.update();
+        player.draw();
+
+        // Secundarias
+        secondaryWeapons.forEach(w => { w.update(); w.draw(); });
+
+        // Balas
+        for (let i = bullets.length - 1; i >= 0; i--) {
+            let b = bullets[i];
+            b.update();
+            b.draw();
+            if (b.life <= 0 || b.x < 0 || b.x > canvas.width || b.y < 0 || b.y > canvas.height) {
+                bullets.splice(i, 1); continue;
+            }
+            // Colisión Bala-Enemigo
+            for (let j = enemies.length - 1; j >= 0; j--) {
+                const e = enemies[j];
+                if(e.immuneTimer > 0) continue; // Ignorar inmunes por perforación reciente
+
+                const dist = Math.hypot(b.x - e.x, b.y - e.y);
+                if (dist < e.size + b.size) {
+                    let actualDamage = player.damage * b.damageMod;
+                    const died = damageEnemy(e, actualDamage);
+                    if(died) enemies.splice(j, 1);
+                    else e.immuneTimer = 5; // Pequeña inmunidad para que una bala no pegue 2 veces al mismo
+                    
+                    // Lógica de Perforación
+                    b.pierce--;
+                    if (b.pierce <= 0) {
+                        bullets.splice(i, 1);
+                        break; // Bala destruida
+                    }
+                    // Si perfora, la bala sigue su camino en el siguiente frame
+                }
+            }
+        }
+
+        // Enemigos y Gemas
+        spawnEnemies();
+        enemies.forEach(e => { e.update(); e.draw(); });
+        for (let i = gems.length - 1; i >= 0; i--) {
+            if (gems[i].update()) gems.splice(i, 1); else gems[i].draw();
+        }
+
+        frame++;
+        requestAnimationFrame(loop);
+    }
+</script>
+</body>
+</html>
